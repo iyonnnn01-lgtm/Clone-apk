@@ -16,7 +16,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unzip proyek otomatis
+      - name: Unzip dan patch otomatis
         run: |
           if ! command -v unzip >/dev/null 2>&1; then
             sudo apt-get update && sudo apt-get install -y unzip
@@ -28,11 +28,10 @@ jobs:
           fi
 
           if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: File ZIP proyek tidak ditemukan di repository."
+            echo "ERROR: File ZIP proyek tidak ditemukan."
             exit 1
           fi
 
-          echo "Mengekstrak: $ZIP_FILE"
           rm -rf extracted_src
           mkdir -p extracted_src
           unzip -o "$ZIP_FILE" -d extracted_src
@@ -44,8 +43,20 @@ jobs:
           fi
 
           BUILD_DIR=$(dirname "$SETTINGS_FILE")
+
+          # Patch bug escape Regex pada MainActivity.kt
+          MAIN_KT="$BUILD_DIR/app/src/main/java/com/iyon/containerbrowser/MainActivity.kt"
+          if [ -f "$MAIN_KT" ]; then
+            python3 -c '
+p = "'"$MAIN_KT"'"
+s = open(p, encoding="utf-8").read()
+s = s.replace("Regex(\"Version/\\d+\\.\\d+\\s+\")", "Regex(\"\"\"Version/\\d+\\.\\d+\\s+\"\"\")")
+open(p, "w", encoding="utf-8").write(s)
+'
+            grep -n "Regex(" "$MAIN_KT"
+          fi
+
           echo "BUILD_DIR=$BUILD_DIR" >> "$GITHUB_ENV"
-          echo "Folder proyek siap di: $BUILD_DIR"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -61,17 +72,17 @@ jobs:
       - name: Build Debug APK
         run: |
           cd "$BUILD_DIR"
-          gradle assembleDebug --no-daemon
+          gradle assembleDebug --no-daemon --stacktrace
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/ContainerBrowser.apk"
 
-      - name: Publish APK ke Releases (Langsung pasang tanpa unzip)
+      - name: Publish APK ke Releases
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "v1.0-build-${{ github.run_number }}" ContainerBrowser.apk \
             --title "Container Browser Build #${{ github.run_number }}" \
-            --notes "APK siap pasang langsung tanpa perlu ekstrak ZIP."
+            --notes "APK siap pasang langsung tanpa ekstrak ZIP."
 
       - name: Upload APK Artifact (Cadangan)
         uses: actions/upload-artifact@v4
