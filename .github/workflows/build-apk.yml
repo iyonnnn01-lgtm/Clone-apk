@@ -45,15 +45,15 @@ jobs:
             echo "Keystore tetap ditemukan, menggunakan release-key.jks dari repo."
           fi
 
-      - name: Unzip, patch, dan pasang Keystore ke proyek
+      - name: Unzip versi terbaru & pasang Keystore
         run: |
           if ! command -v unzip >/dev/null 2>&1; then
             sudo apt-get update && sudo apt-get install -y unzip
           fi
 
-          ZIP_FILE=$(find . -maxdepth 2 -type f -iname "*ContainerBrowser*.zip" | head -n 1)
+          ZIP_FILE=$(find . -maxdepth 2 -type f -iname "*ContainerBrowser*.zip" | sort -V | tail -n 1)
           if [ -z "$ZIP_FILE" ]; then
-            ZIP_FILE=$(find . -maxdepth 2 -type f -iname "*.zip" | head -n 1)
+            ZIP_FILE=$(find . -maxdepth 2 -type f -iname "*.zip" | sort -V | tail -n 1)
           fi
 
           if [ -z "$ZIP_FILE" ]; then
@@ -61,6 +61,7 @@ jobs:
             exit 1
           fi
 
+          echo "Mengekstrak: $ZIP_FILE"
           rm -rf extracted_src
           mkdir -p extracted_src
           unzip -o "$ZIP_FILE" -d extracted_src
@@ -68,33 +69,7 @@ jobs:
           SETTINGS_FILE=$(find extracted_src -name "settings.gradle.kts" | head -n 1)
           BUILD_DIR=$(dirname "$SETTINGS_FILE")
 
-          # Salin keystore tetap ke root folder proyek yang diekstrak
           cp "$GITHUB_WORKSPACE/release-key.jks" "$BUILD_DIR/release-key.jks"
-
-          # Suntikkan konfigurasi signing tetap ke app/build.gradle.kts secara otomatis
-          APP_GRADLE="$BUILD_DIR/app/build.gradle.kts"
-          python3 -c '
-          import pathlib, sys
-          p = pathlib.Path(sys.argv[1])
-          t = p.read_text(encoding="utf-8")
-          if "signingConfigs" not in t:
-              sign_block = """    signingConfigs {
-                  create("fixedKey") {
-                      storeFile = rootProject.file("release-key.jks")
-                      storePassword = "containerbrowser123"
-                      keyAlias = "container_key"
-                      keyPassword = "containerbrowser123"
-                  }
-              }
-
-              buildTypes {
-                  getByName("debug") {
-                      signingConfig = signingConfigs.getByName("fixedKey")
-                  }"""
-              t = t.replace("    buildTypes {", sign_block, 1)
-              p.write_text(t, encoding="utf-8")
-          ' "$APP_GRADLE"
-
           echo "BUILD_DIR=$BUILD_DIR" >> "$GITHUB_ENV"
 
       - name: Set up Gradle
@@ -113,9 +88,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "v1.4-build-${{ github.run_number }}" ContainerBrowser.apk \
-            --title "Container Browser Build #${{ github.run_number }}" \
-            --notes "APK dengan keystore tetap (bisa langsung ditimpa saat update berikutnya)."
+          gh release create "v1.5-build-${{ github.run_number }}" ContainerBrowser.apk \
+            --title "Container Browser v1.5 Build #${{ github.run_number }}" \
+            --notes "v1.5.0: Pengelola Unduhan kustom, unduhan latar belakang native + tombol Batal, perbaikan .mp4.txt, dan keystore tetap."
 
       - name: Upload APK Artifact (Cadangan)
         uses: actions/upload-artifact@v4
