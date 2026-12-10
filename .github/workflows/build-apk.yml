@@ -32,6 +32,7 @@ jobs:
             exit 1
           fi
 
+          echo "Mengekstrak: $ZIP_FILE"
           rm -rf extracted_src
           mkdir -p extracted_src
           unzip -o "$ZIP_FILE" -d extracted_src
@@ -43,16 +44,9 @@ jobs:
           fi
 
           BUILD_DIR=$(dirname "$SETTINGS_FILE")
-
-          # Patch bug escape Regex pada MainActivity.kt
           MAIN_KT="$BUILD_DIR/app/src/main/java/com/iyon/containerbrowser/MainActivity.kt"
           if [ -f "$MAIN_KT" ]; then
-            python3 -c '
-p = "'"$MAIN_KT"'"
-s = open(p, encoding="utf-8").read()
-s = s.replace("Regex(\"Version/\\d+\\.\\d+\\s+\")", "Regex(\"\"\"Version/\\d+\\.\\d+\\s+\"\"\")")
-open(p, "w", encoding="utf-8").write(s)
-'
+            python3 -c 'import pathlib, sys; p = pathlib.Path(sys.argv[1]); bs = chr(92); q = chr(34); old = f"Regex({q}Version/{bs}d+{bs}.{bs}d+{bs}s+{q})"; new = f"Regex({q*3}Version/{bs}d+{bs}.{bs}d+{bs}s+{q*3})"; p.write_text(p.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")' "$MAIN_KT"
             grep -n "Regex(" "$MAIN_KT"
           fi
 
